@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "376973022131",
+    "project_id": "daysofadndroidai",
+    "storage_bucket": "daysofadndroidai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:376973022131:android:860db6077cebeed75471c6",
+        "android_client_info": {
+          "package_name": "com.android.androidai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCoyZfnQk4LvCmRSibleLjW5H2dj02uks4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
