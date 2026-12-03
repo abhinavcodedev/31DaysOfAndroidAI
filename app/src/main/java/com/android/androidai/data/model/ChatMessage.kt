@@ -7,5 +7,7 @@ data class ChatMessage(
     val text: String,
     val isUser: Boolean,
     val tokenCount: Int? = null,
+    val ttftMs: Long? = null,
+    val totalTimeMs: Long? = null,
     val timestamp: Long = System.currentTimeMillis()
 )

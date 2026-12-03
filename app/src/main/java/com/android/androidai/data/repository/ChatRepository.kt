@@ -1,7 +1,8 @@
 package com.android.androidai.data.repository
 
-import com.android.androidai.data.model.ChatResult
+import kotlinx.coroutines.flow.Flow
 
 interface ChatRepository {
-    suspend fun sendPrompt(prompt: String): ChatResult
+    fun sendPromptStream(prompt: String): Flow<String>
+    suspend fun countTokens(prompt: String): Int
 }

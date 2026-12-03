@@ -1,16 +1,18 @@
 package com.android.androidai.domain.usecase
 
-import com.android.androidai.data.model.ChatResult
 import com.android.androidai.data.repository.ChatRepository
+import kotlinx.coroutines.flow.Flow
 
 class SendPromptUseCase(
     private val repository: ChatRepository
 ) {
-    suspend operator fun invoke(prompt: String): ChatResult {
+    fun stream(prompt: String): Flow<String> {
         val trimmedPrompt = prompt.trim()
-        if (trimmedPrompt.isEmpty()) {
-            return ChatResult.Error("Prompt cannot be empty.")
-        }
-        return repository.sendPrompt(trimmedPrompt)
+        require(trimmedPrompt.isNotEmpty()) { "Prompt cannot be empty." }
+        return repository.sendPromptStream(trimmedPrompt)
+    }
+
+    suspend fun countTokens(prompt: String): Int {
+        return repository.countTokens(prompt.trim())
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,8 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,8 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.android.androidai.data.model.ChatMessage
@@ -53,7 +55,7 @@ fun ChatScreen(
 
     // Auto-scroll to bottom when new messages arrive or loading/error states change
     LaunchedEffect(uiState.messages.size, uiState.isLoading, uiState.error) {
-        val totalCount = uiState.messages.size + (if (uiState.isLoading || uiState.error != null) 1 else 0)
+        val totalCount = uiState.messages.size + (if (uiState.error != null) 1 else 0)
         if (totalCount > 0) {
             listState.animateScrollToItem(totalCount - 1)
         }
@@ -114,30 +116,10 @@ fun ChatScreen(
                             items = uiState.messages,
                             key = { message -> message.id }
                         ) { message ->
-                            ChatMessageBubble(message = message)
-                        }
-
-                        if (uiState.isLoading) {
-                            item(key = "loading_indicator") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = "Counting tokens & generating reply...",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                            ChatMessageBubble(
+                                message = message,
+                                isLoading = uiState.isLoading && message.id == uiState.messages.lastOrNull()?.id
+                            )
                         }
 
                         if (uiState.error != null) {
@@ -204,16 +186,41 @@ fun ChatScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Button(
-                    onClick = { viewModel.sendPrompt() },
-                    enabled = !uiState.isLoading && uiState.prompt.isNotBlank(),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.height(56.dp)
-                ) {
-                    Text(
-                        text = "Send",
-                        fontWeight = FontWeight.SemiBold
-                    )
+                if (uiState.isLoading) {
+                    Button(
+                        onClick = { viewModel.cancelStreaming() },
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = Color.Black
+                        ),
+                        modifier = Modifier.height(56.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.Black
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = { viewModel.sendPrompt() },
+                        enabled = uiState.prompt.isNotBlank(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.Black,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = Color.DarkGray
+                        ),
+                        modifier = Modifier.height(56.dp)
+                    ) {
+                        Text(
+                            text = "Send",
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.Black
+                        )
+                    }
                 }
             }
         }
@@ -223,6 +230,7 @@ fun ChatScreen(
 @Composable
 fun ChatMessageBubble(
     message: ChatMessage,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (message.isUser) {
@@ -255,6 +263,23 @@ fun ChatMessageBubble(
             }
         }
     } else {
+        val statsText = remember(message.tokenCount, message.ttftMs, message.totalTimeMs) {
+            buildString {
+                message.ttftMs?.let { ttft ->
+                    append("TTFT: $ttft ms")
+                }
+                message.totalTimeMs?.let { total ->
+                    if (isNotEmpty()) append(" · ")
+                    val totalSeconds = String.format("%.1f", total / 1000.0)
+                    append("Total: $totalSeconds s")
+                }
+                message.tokenCount?.let { count ->
+                    if (isNotEmpty()) append(" · ")
+                    append("Tokens: $count")
+                }
+            }
+        }
+
         Card(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -264,41 +289,46 @@ fun ChatMessageBubble(
             )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Gemini Response",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    message.tokenCount?.let { count ->
-                        SuggestionChip(
-                            onClick = { },
-                            label = {
-                                Text(
-                                    text = "Tokens: $count",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
                 Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Gemini Response",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (statsText.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = statsText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (message.text.isEmpty() && isLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Gemini is typing...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (message.text.isEmpty()) "[Request cancelled]" else message.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

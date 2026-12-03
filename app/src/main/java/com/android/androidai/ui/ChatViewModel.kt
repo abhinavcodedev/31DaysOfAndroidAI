@@ -1,16 +1,18 @@
 package com.android.androidai.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.android.androidai.data.model.ChatMessage
-import com.android.androidai.data.model.ChatResult
 import com.android.androidai.data.model.ChatUiState
 import com.android.androidai.data.repository.ChatRepositoryImpl
 import com.android.androidai.domain.usecase.SendPromptUseCase
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -21,52 +23,112 @@ class ChatViewModel(
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
+    private var streamJob: kotlinx.coroutines.Job? = null
+
     fun onPromptChanged(newPrompt: String) {
         _uiState.update { it.copy(prompt = newPrompt) }
     }
 
+    fun cancelStreaming() {
+        streamJob?.cancel()
+        _uiState.update { currentState ->
+            val updatedMessages = currentState.messages.map { msg ->
+                if (!msg.isUser && msg.text.isEmpty()) {
+                    msg.copy(text = "[Request cancelled]")
+                } else {
+                    msg
+                }
+            }
+            currentState.copy(
+                messages = updatedMessages,
+                isLoading = false
+            )
+        }
+    }
+
     fun sendPrompt() {
         val currentPrompt = _uiState.value.prompt.trim()
-        if (currentPrompt.isEmpty()) return
+        if (currentPrompt.isEmpty() || _uiState.value.isLoading) return
 
         val userMessage = ChatMessage(
             text = currentPrompt,
             isUser = true
         )
 
+        val aiMessageId = UUID.randomUUID().toString()
+        val initialAiMessage = ChatMessage(
+            id = aiMessageId,
+            text = "",
+            isUser = false
+        )
+
         _uiState.update { currentState ->
             currentState.copy(
                 prompt = "",
-                messages = currentState.messages + userMessage,
+                messages = currentState.messages + userMessage + initialAiMessage,
                 isLoading = true,
                 error = null
             )
         }
 
-        viewModelScope.launch {
-            when (val result = sendPromptUseCase(currentPrompt)) {
-                is ChatResult.Success -> {
-                    val aiMessage = ChatMessage(
-                        text = result.reply,
-                        isUser = false,
-                        tokenCount = result.tokenCount
-                    )
-                    _uiState.update { currentState ->
-                        currentState.copy(
-                            isLoading = false,
-                            messages = currentState.messages + aiMessage,
-                            error = null
-                        )
-                    }
+        streamJob = viewModelScope.launch {
+            val tokenCount = sendPromptUseCase.countTokens(currentPrompt)
+            _uiState.update { currentState ->
+                val updated = currentState.messages.map { msg ->
+                    if (msg.id == aiMessageId) msg.copy(tokenCount = tokenCount) else msg
                 }
-                is ChatResult.Error -> {
-                    _uiState.update { currentState ->
-                        currentState.copy(
-                            isLoading = false,
-                            error = result.message
-                        )
+                currentState.copy(messages = updated)
+            }
+
+            val start = kotlin.time.TimeSource.Monotonic.markNow()
+            var ttftDuration: kotlin.time.Duration? = null
+
+            try {
+                sendPromptUseCase.stream(currentPrompt)
+                    .catch { e ->
+                        Log.e("GeminiStream", "Streaming error", e)
+                        _uiState.update { currentState ->
+                            currentState.copy(
+                                error = e.localizedMessage ?: "Streaming error occurred."
+                            )
+                        }
                     }
+                    .collect { chunkText ->
+                        if (ttftDuration == null) {
+                            val elapsed = start.elapsedNow()
+                            ttftDuration = elapsed
+                            Log.d("GeminiStream", "TTFT: ${elapsed.inWholeMilliseconds} ms")
+                        }
+                        Log.d("GeminiStream", "Chunk received: $chunkText")
+                        _uiState.update { currentState ->
+                            val updatedMessages = currentState.messages.map { msg ->
+                                if (msg.id == aiMessageId) {
+                                    msg.copy(
+                                        text = msg.text + chunkText,
+                                        ttftMs = ttftDuration.inWholeMilliseconds
+                                    )
+                                } else {
+                                    msg
+                                }
+                            }
+                            currentState.copy(messages = updatedMessages)
+                        }
+                    }
+
+                val totalDuration = start.elapsedNow()
+                Log.d("GeminiStream", "Total time: ${totalDuration.inWholeMilliseconds} ms")
+                _uiState.update { currentState ->
+                    val updatedMessages = currentState.messages.map { msg ->
+                        if (msg.id == aiMessageId) {
+                            msg.copy(totalTimeMs = totalDuration.inWholeMilliseconds)
+                        } else {
+                            msg
+                        }
+                    }
+                    currentState.copy(messages = updatedMessages)
                 }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }

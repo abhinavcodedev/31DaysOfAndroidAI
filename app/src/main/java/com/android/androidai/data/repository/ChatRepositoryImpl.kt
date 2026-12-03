@@ -1,9 +1,10 @@
 package com.android.androidai.data.repository
 
-import com.android.androidai.data.model.ChatResult
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 class ChatRepositoryImpl : ChatRepository {
 
@@ -17,19 +18,19 @@ class ChatRepositoryImpl : ChatRepository {
         model.startChat()
     }
 
-    override suspend fun sendPrompt(prompt: String): ChatResult {
+    override fun sendPromptStream(prompt: String): Flow<String> = flow {
+        chatSession.sendMessageStream(prompt).collect { response ->
+            response.text?.let { chunkText ->
+                emit(chunkText)
+            }
+        }
+    }
+
+    override suspend fun countTokens(prompt: String): Int {
         return try {
-            val totalTokens = model.countTokens(prompt).totalTokens
-            val response = chatSession.sendMessage(prompt)
-            val replyText = response.text ?: "No response text returned."
-            ChatResult.Success(
-                reply = replyText,
-                tokenCount = totalTokens
-            )
+            model.countTokens(prompt).totalTokens
         } catch (e: Exception) {
-            val safeErrorMessage = e.localizedMessage?.let { sanitizeErrorMessage(it) }
-                ?: "An unexpected error occurred."
-            ChatResult.Error(message = safeErrorMessage)
+            0
         }
     }
 
