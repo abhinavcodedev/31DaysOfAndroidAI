@@ -1,5 +1,7 @@
 package com.android.androidai.data.repository
 
+import com.android.androidai.Style
+import com.android.androidai.modelFor
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -8,18 +10,15 @@ import kotlinx.coroutines.flow.flow
 
 class ChatRepositoryImpl : ChatRepository {
 
-    private val model by lazy {
+    private val defaultModel by lazy {
         Firebase.ai(
             backend = GenerativeBackend.googleAI()
         ).generativeModel("gemini-3.5-flash-lite")
     }
 
-    private val chatSession by lazy {
-        model.startChat()
-    }
-
-    override fun sendPromptStream(prompt: String): Flow<String> = flow {
-        chatSession.sendMessageStream(prompt).collect { response ->
+    override fun sendPromptStream(prompt: String, style: Style): Flow<String> = flow {
+        val model = modelFor(style)
+        model.generateContentStream(prompt).collect { response ->
             response.text?.let { chunkText ->
                 emit(chunkText)
             }
@@ -28,13 +27,9 @@ class ChatRepositoryImpl : ChatRepository {
 
     override suspend fun countTokens(prompt: String): Int {
         return try {
-            model.countTokens(prompt).totalTokens
+            defaultModel.countTokens(prompt).totalTokens
         } catch (e: Exception) {
             0
         }
-    }
-
-    private fun sanitizeErrorMessage(rawMessage: String): String {
-        return rawMessage.replace(Regex("AIza[0-9A-Za-z-_]{35}"), "[REDACTED_KEY]")
     }
 }

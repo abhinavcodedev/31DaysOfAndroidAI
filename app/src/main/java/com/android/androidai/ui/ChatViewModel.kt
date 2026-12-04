@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.android.androidai.Style
 import com.android.androidai.data.model.ChatMessage
 import com.android.androidai.data.model.ChatUiState
 import com.android.androidai.data.repository.ChatRepositoryImpl
@@ -29,6 +30,20 @@ class ChatViewModel(
         _uiState.update { it.copy(prompt = newPrompt) }
     }
 
+    fun onStyleSelected(style: Style) {
+        _uiState.update { it.copy(selectedStyle = style) }
+    }
+
+    fun loadVictimCode() {
+        val victimCode = """
+            fun loadUsers() {
+                Thread.sleep(5000) // wait for the API
+                textView.text = users!!.toString()
+            }
+        """.trimIndent()
+        _uiState.update { it.copy(prompt = victimCode) }
+    }
+
     fun cancelStreaming() {
         streamJob?.cancel()
         _uiState.update { currentState ->
@@ -48,6 +63,7 @@ class ChatViewModel(
 
     fun sendPrompt() {
         val currentPrompt = _uiState.value.prompt.trim()
+        val currentStyle = _uiState.value.selectedStyle
         if (currentPrompt.isEmpty() || _uiState.value.isLoading) return
 
         val userMessage = ChatMessage(
@@ -84,7 +100,7 @@ class ChatViewModel(
             var ttftDuration: kotlin.time.Duration? = null
 
             try {
-                sendPromptUseCase.stream(currentPrompt)
+                sendPromptUseCase.stream(currentPrompt, currentStyle)
                     .catch { e ->
                         Log.e("GeminiStream", "Streaming error", e)
                         _uiState.update { currentState ->
