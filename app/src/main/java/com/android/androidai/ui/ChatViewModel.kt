@@ -8,6 +8,7 @@ import com.android.androidai.Style
 import com.android.androidai.data.model.ChatMessage
 import com.android.androidai.data.model.ChatUiState
 import com.android.androidai.data.repository.ChatRepositoryImpl
+import com.android.androidai.domain.usecase.ParseRoastUseCase
 import com.android.androidai.domain.usecase.SendPromptUseCase
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +19,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class ChatViewModel(
-    private val sendPromptUseCase: SendPromptUseCase = SendPromptUseCase(ChatRepositoryImpl())
+    private val sendPromptUseCase: SendPromptUseCase = SendPromptUseCase(ChatRepositoryImpl()),
+    private val parseRoastUseCase: ParseRoastUseCase = ParseRoastUseCase()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -119,9 +121,11 @@ class ChatViewModel(
                         _uiState.update { currentState ->
                             val updatedMessages = currentState.messages.map { msg ->
                                 if (msg.id == aiMessageId) {
+                                    val updatedText = msg.text + chunkText
                                     msg.copy(
-                                        text = msg.text + chunkText,
-                                        ttftMs = ttftDuration.inWholeMilliseconds
+                                        text = updatedText,
+                                        ttftMs = ttftDuration.inWholeMilliseconds,
+                                        parsedRoast = parseRoastUseCase(updatedText)
                                     )
                                 } else {
                                     msg
@@ -151,11 +155,12 @@ class ChatViewModel(
 
     companion object {
         fun Factory(
-            sendPromptUseCase: SendPromptUseCase = SendPromptUseCase(ChatRepositoryImpl())
+            sendPromptUseCase: SendPromptUseCase = SendPromptUseCase(ChatRepositoryImpl()),
+            parseRoastUseCase: ParseRoastUseCase = ParseRoastUseCase()
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return ChatViewModel(sendPromptUseCase) as T
+                return ChatViewModel(sendPromptUseCase, parseRoastUseCase) as T
             }
         }
     }

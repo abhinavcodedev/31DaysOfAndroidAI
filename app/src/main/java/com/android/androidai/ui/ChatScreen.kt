@@ -363,11 +363,21 @@ fun ChatMessageBubble(
                 }
             }
         } else {
-            RoastCard(
-                userCode = userCode,
-                rawResponseText = message.text,
-                modifier = modifier
-            )
+            val parsed = message.parsedRoast
+            if (parsed != null) {
+                RoastCard(
+                    userCode = userCode,
+                    rawResponseText = message.text,
+                    parsed = parsed,
+                    modifier = modifier
+                )
+            } else {
+                RoastCard(
+                    userCode = userCode,
+                    rawResponseText = message.text,
+                    modifier = modifier
+                )
+            }
         }
     }
 }

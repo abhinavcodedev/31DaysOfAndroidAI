@@ -1,5 +1,6 @@
 package com.android.androidai.data.model
 
+import com.android.androidai.domain.model.ParsedRoast
 import java.util.UUID
 
 data class ChatMessage(
@@ -9,5 +10,6 @@ data class ChatMessage(
     val tokenCount: Int? = null,
     val ttftMs: Long? = null,
     val totalTimeMs: Long? = null,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val parsedRoast: ParsedRoast? = null
 )
