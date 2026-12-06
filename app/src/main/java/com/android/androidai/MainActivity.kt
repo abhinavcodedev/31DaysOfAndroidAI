@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.android.androidai.ui.ChatScreen
 import com.android.androidai.ui.ChatViewModel
+import com.android.androidai.ui.crorepati.TriviaShowApp
+import com.android.androidai.ui.crorepati.TriviaShowViewModel
 import com.android.androidai.ui.interview.MockInterviewerApp
 import com.android.androidai.ui.sampler.SamplerPlaygroundScreen
 import com.android.androidai.ui.sampler.SamplerViewModel
@@ -30,6 +32,7 @@ import com.android.androidai.ui.theme.AndroidAITheme
 class MainActivity : ComponentActivity() {
     private val chatViewModel: ChatViewModel by viewModels()
     private val samplerViewModel: SamplerViewModel by viewModels()
+    private val triviaShowViewModel: TriviaShowViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +45,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     MainAppContent(
                         chatViewModel = chatViewModel,
-                        samplerViewModel = samplerViewModel
+                        samplerViewModel = samplerViewModel,
+                        triviaShowViewModel = triviaShowViewModel
                     )
                 }
             }
@@ -53,10 +57,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppContent(
     chatViewModel: ChatViewModel,
-    samplerViewModel: SamplerViewModel
+    samplerViewModel: SamplerViewModel,
+    triviaShowViewModel: TriviaShowViewModel
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-    val tabs = listOf("AI Chat", "Playground", "Interviewer")
+    val tabs = listOf("AI Chat", "Playground", "Interviewer", "Trivia Show")
 
     Scaffold(
         bottomBar = {
@@ -80,6 +85,7 @@ fun MainAppContent(
                 0 -> ChatScreen(viewModel = chatViewModel)
                 1 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
                 2 -> MockInterviewerApp()
+                3 -> TriviaShowApp(viewModel = triviaShowViewModel)
             }
         }
     }
