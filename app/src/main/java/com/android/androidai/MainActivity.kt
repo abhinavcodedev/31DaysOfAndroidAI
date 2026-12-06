@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.android.androidai.ui.ChatScreen
 import com.android.androidai.ui.ChatViewModel
+import com.android.androidai.ui.interview.MockInterviewerApp
 import com.android.androidai.ui.sampler.SamplerPlaygroundScreen
 import com.android.androidai.ui.sampler.SamplerViewModel
 import com.android.androidai.ui.theme.AndroidAITheme
@@ -55,7 +56,7 @@ fun MainAppContent(
     samplerViewModel: SamplerViewModel
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-    val tabs = listOf("AI Chat", "Playground")
+    val tabs = listOf("AI Chat", "Playground", "Interviewer")
 
     Scaffold(
         bottomBar = {
@@ -78,6 +79,7 @@ fun MainAppContent(
             when (selectedTabIndex) {
                 0 -> ChatScreen(viewModel = chatViewModel)
                 1 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
+                2 -> MockInterviewerApp()
             }
         }
     }
