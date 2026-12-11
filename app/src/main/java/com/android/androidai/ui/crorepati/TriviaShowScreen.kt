@@ -124,7 +124,8 @@ fun TriviaShowScreenContent(
                     is TriviaScreen.Result -> {
                         TriviaResultScreen(
                             uiState = uiState,
-                            onPlayAgain = onPlayAgain
+                            onPlayAgain = onPlayAgain,
+                            onReportWrongAnswer = { onShowReportDialog(true) }
                         )
                     }
                 }
@@ -133,11 +134,11 @@ fun TriviaShowScreenContent(
 
         // Report Wrong Answer Dialog
         if (uiState.showReportDialog) {
-            val currentQ = uiState.questions.getOrNull(uiState.currentQuestionIndex)
+            val currentQ = if (uiState.currentScreen is TriviaScreen.Result) uiState.missedQuestion else uiState.questions.getOrNull(uiState.currentQuestionIndex)
             AlertDialog(
                 onDismissRequest = { onShowReportDialog(false) },
                 title = { Text("Report Wrong Answer") },
-                text = { Text("Would you like to report this question as incorrect or flawed?") },
+                text = { Text("Would you like to report this question as incorrect or flawed? This will forgive the penalty and let you continue.") },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -148,7 +149,7 @@ fun TriviaShowScreenContent(
                             }
                         }
                     ) {
-                        Text("Report")
+                        Text("Report & Continue")
                     }
                 },
                 dismissButton = {
@@ -177,6 +178,8 @@ fun TriviaTopicScreen(
     val topics = listOf("Cricket", "Bollywood", "Space", "Indian history", "Food", "Geography")
     val isDark = MaterialTheme.colorScheme.background.red < 0.5f
     val cardBg = if (isDark) TriviaDarkCard else MaterialTheme.colorScheme.surfaceVariant
+    val textColor = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+    val subTextColor = if (isDark) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
 
     Column(
         modifier = Modifier
@@ -196,7 +199,7 @@ fun TriviaTopicScreen(
             Text(
                 text = "Pick any topic. The AI writes the questions.",
                 fontSize = 16.sp,
-                color = Color.White.copy(alpha = 0.8f)
+                color = subTextColor
             )
 
             // Error message banner if checks failed
@@ -257,7 +260,7 @@ fun TriviaTopicScreen(
                                 text = topic,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) TriviaDarkBg else Color.White
+                                color = if (isSelected) TriviaDarkBg else textColor
                             )
                         }
                     }
@@ -269,12 +272,13 @@ fun TriviaTopicScreen(
                 onValueChange = onCustomTopicChange,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                placeholder = { Text("Or type your own...", color = Color.White.copy(alpha = 0.5f)) },
+                placeholder = { Text("Or type your own...", color = textColor.copy(alpha = 0.5f)) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = TriviaGold,
                     unfocusedBorderColor = TriviaGold.copy(alpha = 0.5f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+                    focusedTextColor = textColor,
+                    unfocusedTextColor = textColor,
+                    cursorColor = TriviaGold
                 ),
                 singleLine = true
             )
@@ -530,7 +534,8 @@ fun TriviaQuestionScreen(
 @Composable
 fun TriviaResultScreen(
     uiState: TriviaShowUiState,
-    onPlayAgain: () -> Unit
+    onPlayAgain: () -> Unit,
+    onReportWrongAnswer: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -547,7 +552,8 @@ fun TriviaResultScreen(
                 isGameWon = uiState.isGameWon,
                 missedQuestion = uiState.missedQuestion,
                 correctAnswerText = uiState.correctAnswerText,
-                explanationText = uiState.explanationText
+                explanationText = uiState.explanationText,
+                onReportWrongAnswer = onReportWrongAnswer
             )
         }
 
@@ -675,7 +681,8 @@ fun TriviaResultScreenDarkPreview() {
                     correctAnswerText = "MS Dhoni",
                     explanationText = "MS Dhoni hit the winning six against Sri Lanka in Mumbai to secure the 2011 World Cup."
                 ),
-                onPlayAgain = {}
+                onPlayAgain = {},
+                onReportWrongAnswer = {}
             )
         }
     }
@@ -696,7 +703,8 @@ fun TriviaResultScreenLightPreview() {
                     correctAnswerText = "MS Dhoni",
                     explanationText = "MS Dhoni hit the winning six against Sri Lanka in Mumbai to secure the 2011 World Cup."
                 ),
-                onPlayAgain = {}
+                onPlayAgain = {},
+                onReportWrongAnswer = {}
             )
         }
     }

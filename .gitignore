@@ -40,6 +40,11 @@ local.properties
 .idea/libraries/
 .idea/shelf/
 
+# Artifacts
+.artifacts/
+artifacts/
+*.artifact.md
+
 # OS specific
 .DS_Store
 Thumbs.db

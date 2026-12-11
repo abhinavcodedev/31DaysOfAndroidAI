@@ -4,6 +4,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.content
 
 val persona = """
@@ -42,5 +43,6 @@ fun modelFor(style: Style): GenerativeModel {
         .generativeModel(
             modelName = "gemini-3.5-flash-lite",
             systemInstruction = instruction?.let { content { text(it) } },
+            requestOptions = RequestOptions(timeoutInMillis = 30_000),
         )
 }

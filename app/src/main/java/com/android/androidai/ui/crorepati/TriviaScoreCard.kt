@@ -41,7 +41,8 @@ fun TriviaScoreCard(
     missedQuestion: Question?,
     correctAnswerText: String?,
     explanationText: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReportWrongAnswer: () -> Unit = {}
 ) {
     val graphicsLayer = rememberGraphicsLayer()
     val context = LocalContext.current
@@ -176,32 +177,59 @@ fun TriviaScoreCard(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Share Image Button
-        Button(
-            onClick = {
-                scope.launch {
-                    shareScoreCardAsImage(context, graphicsLayer)
-                }
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = TriviaGold,
-                contentColor = TriviaDarkBg
-            ),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Share Scorecard Image 📤",
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        shareScoreCardAsImage(context, graphicsLayer)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TriviaGold,
+                    contentColor = TriviaDarkBg
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+            ) {
+                Text(
+                    text = "Share 📤",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    maxLines = 1
+                )
+            }
+
+            if (missedQuestion != null && !isGameWon) {
+                Button(
+                    onClick = onReportWrongAnswer,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TriviaWrong,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, TriviaGold),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                ) {
+                    Text(
+                        text = "Report Bug 🚀",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
 
-private suspend fun shareScoreCardAsImage(
+suspend fun shareScoreCardAsImage(
     context: Context,
     graphicsLayer: GraphicsLayer
 ) {

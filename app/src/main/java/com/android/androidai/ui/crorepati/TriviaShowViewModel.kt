@@ -1,5 +1,6 @@
 package com.android.androidai.ui.crorepati
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.androidai.Question
@@ -7,6 +8,7 @@ import com.android.androidai.fiftyFifty
 import com.android.androidai.hintModel
 import com.android.androidai.newGame
 import com.android.androidai.prizes
+import com.android.androidai.toAiError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,23 +16,53 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class TriviaShowViewModel : ViewModel() {
+class TriviaShowViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(TriviaShowUiState())
+    private val _uiState = MutableStateFlow(
+        TriviaShowUiState(
+            selectedTopic = savedStateHandle["selectedTopic"] ?: "Cricket",
+            customTopicInput = savedStateHandle["customTopicInput"] ?: "",
+            currentScreen = when (savedStateHandle.get<String>("currentScreen")) {
+                "Question" -> TriviaScreen.Question
+                "Result" -> TriviaScreen.Result
+                else -> TriviaScreen.Topic
+            },
+            wonAmount = savedStateHandle["wonAmount"] ?: "₹0",
+            currentQuestionIndex = savedStateHandle.get<Int>("currentQuestionIndex") ?: 0,
+            isGameWon = savedStateHandle.get<Boolean>("isGameWon") ?: false
+        )
+    )
     val uiState: StateFlow<TriviaShowUiState> = _uiState.asStateFlow()
 
     private val reportedQuestions = mutableListOf<Pair<String, String>>() // Pair(topic, question)
 
+    private fun updateState(updateBlock: (TriviaShowUiState) -> TriviaShowUiState) {
+        _uiState.update { state ->
+            val newState = updateBlock(state)
+            savedStateHandle["selectedTopic"] = newState.selectedTopic
+            savedStateHandle["customTopicInput"] = newState.customTopicInput
+            savedStateHandle["currentScreen"] = when (newState.currentScreen) {
+                is TriviaScreen.Question -> "Question"
+                is TriviaScreen.Result -> "Result"
+                else -> "Topic"
+            }
+            savedStateHandle["wonAmount"] = newState.wonAmount
+            savedStateHandle["currentQuestionIndex"] = newState.currentQuestionIndex
+            savedStateHandle["isGameWon"] = newState.isGameWon
+            newState
+        }
+    }
+
     fun selectTopic(topic: String) {
-        _uiState.update { it.copy(selectedTopic = topic, customTopicInput = "", errorMessage = null) }
+        updateState { it.copy(selectedTopic = topic, customTopicInput = "", errorMessage = null) }
     }
 
     fun updateCustomTopic(input: String) {
-        _uiState.update { it.copy(customTopicInput = input, selectedTopic = input, errorMessage = null) }
+        updateState { it.copy(customTopicInput = input, selectedTopic = input, errorMessage = null) }
     }
 
     fun start(topic: String = _uiState.value.let { if (it.customTopicInput.isNotBlank()) it.customTopicInput else it.selectedTopic }) {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        updateState { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             val activeTopic = if (_uiState.value.customTopicInput.isNotBlank()) {
                 _uiState.value.customTopicInput
@@ -38,17 +70,20 @@ class TriviaShowViewModel : ViewModel() {
                 _uiState.value.selectedTopic
             }
 
-            val generatedQuestions = runCatching { newGame(activeTopic) }.getOrNull()
+            var catchedError: String? = null
+            val generatedQuestions = runCatching { newGame(activeTopic) }
+                .onFailure { e -> catchedError = e.toAiError().message }
+                .getOrNull()
 
             if (generatedQuestions.isNullOrEmpty() || generatedQuestions.size < 10) {
-                _uiState.update {
+                updateState {
                     it.copy(
                         isLoading = false,
-                        errorMessage = "Those questions didn't pass our checks. Try again."
+                        errorMessage = catchedError ?: "Those questions didn't pass our checks. Try again."
                     )
                 }
             } else {
-                _uiState.update {
+                updateState {
                     it.copy(
                         isLoading = false,
                         errorMessage = null,
@@ -76,7 +111,7 @@ class TriviaShowViewModel : ViewModel() {
         val currentQ = currentState.questions.getOrNull(currentState.currentQuestionIndex) ?: return
         val isCorrect = (index == currentQ.answer)
 
-        _uiState.update {
+        updateState {
             it.copy(
                 selectedOption = index,
                 isAnswerCorrect = isCorrect
@@ -89,7 +124,7 @@ class TriviaShowViewModel : ViewModel() {
                 val nextIndex = currentState.currentQuestionIndex + 1
                 val prize = prizes.getOrElse(currentState.currentQuestionIndex) { "₹1 crore" }
                 if (nextIndex >= currentState.questions.size || nextIndex >= 10) {
-                    _uiState.update { state ->
+                    updateState { state ->
                         state.copy(
                             currentScreen = TriviaScreen.Result,
                             wonAmount = "₹1 crore",
@@ -97,7 +132,7 @@ class TriviaShowViewModel : ViewModel() {
                         )
                     }
                 } else {
-                    _uiState.update { state ->
+                    updateState { state ->
                         state.copy(
                             currentQuestionIndex = nextIndex,
                             selectedOption = null,
@@ -114,7 +149,7 @@ class TriviaShowViewModel : ViewModel() {
                 } else {
                     "₹0"
                 }
-                _uiState.update { state ->
+                updateState { state ->
                     state.copy(
                         currentScreen = TriviaScreen.Result,
                         wonAmount = previousPrize,
@@ -135,7 +170,7 @@ class TriviaShowViewModel : ViewModel() {
         val currentQ = currentState.questions.getOrNull(currentState.currentQuestionIndex) ?: return
         val toHide = currentQ.fiftyFifty().toList()
 
-        _uiState.update {
+        updateState {
             it.copy(
                 isFiftyFiftyUsed = true,
                 hiddenOptions = toHide
@@ -149,36 +184,62 @@ class TriviaShowViewModel : ViewModel() {
 
         val currentQ = currentState.questions.getOrNull(currentState.currentQuestionIndex) ?: return
 
-        _uiState.update { it.copy(isAskAiUsed = true) }
+        updateState { it.copy(isAskAiUsed = true) }
 
         viewModelScope.launch {
             try {
                 val prompt = "Question: ${currentQ.question}\nOptions: ${currentQ.options.joinToString()}"
                 val response = hintModel.generateContent(prompt)
                 val hint = response.text?.trim() ?: "Think carefully about the core concepts in this topic."
-                _uiState.update { it.copy(aiHelpText = "AI Hint: $hint") }
+                updateState { it.copy(aiHelpText = "AI Hint: $hint") }
             } catch (e: Exception) {
-                _uiState.update { it.copy(aiHelpText = "AI Hint: Consider the context of ${currentState.selectedTopic}.") }
+                val aiError = e.toAiError()
+                updateState { it.copy(aiHelpText = "AI Hint error: ${aiError.message}") }
             }
         }
     }
 
     fun reportWrongAnswer(questionText: String, topic: String) {
         reportedQuestions.add(Pair(topic, questionText))
-        _uiState.update {
-            it.copy(
-                showReportDialog = false,
-                reportMessage = "Thank you! Question reported successfully."
-            )
+        val currentState = _uiState.value
+        val failedIndex = currentState.currentQuestionIndex
+        val nextIndex = failedIndex + 1
+        val prize = prizes.getOrElse(failedIndex) { "₹1 crore" }
+
+        if (nextIndex < currentState.questions.size && nextIndex < 10) {
+            updateState {
+                it.copy(
+                    showReportDialog = false,
+                    currentScreen = TriviaScreen.Question,
+                    currentQuestionIndex = nextIndex,
+                    selectedOption = null,
+                    isAnswerCorrect = null,
+                    hiddenOptions = emptyList(),
+                    aiHelpText = null,
+                    wonAmount = prize,
+                    reportMessage = "AI hallucination reported! Question skipped & prize secured."
+                )
+            }
+        } else {
+            updateState {
+                it.copy(
+                    showReportDialog = false,
+                    currentScreen = TriviaScreen.Result,
+                    wonAmount = prize,
+                    isGameWon = true,
+                    reportMessage = "AI hallucination reported! Game completed."
+                )
+            }
         }
+
         viewModelScope.launch {
             delay(3000)
-            _uiState.update { it.copy(reportMessage = null) }
+            updateState { it.copy(reportMessage = null) }
         }
     }
 
     fun setShowReportDialog(show: Boolean) {
-        _uiState.update { it.copy(showReportDialog = show) }
+        updateState { it.copy(showReportDialog = show) }
     }
 
     fun getShareText(): String {
@@ -187,7 +248,7 @@ class TriviaShowViewModel : ViewModel() {
     }
 
     fun playAgain() {
-        _uiState.update {
+        updateState {
             TriviaShowUiState(
                 currentScreen = TriviaScreen.Topic,
                 selectedTopic = "Cricket"

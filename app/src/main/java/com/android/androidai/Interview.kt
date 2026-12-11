@@ -6,6 +6,7 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerateContentResponse
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.content
 
 fun interviewer(topic: String, level: String) = """
@@ -29,6 +30,7 @@ fun modelFor(topic: String, level: String): GenerativeModel =
         .generativeModel(
             modelName = "gemini-3.5-flash-lite",
             systemInstruction = content { text(interviewer(topic, level)) },
+            requestOptions = RequestOptions(timeoutInMillis = 30_000),
         )
 
 enum class Memory { FULL, LAST_3 }
@@ -36,12 +38,12 @@ enum class Memory { FULL, LAST_3 }
 class Interview(private val model: GenerativeModel) {
     private val history = mutableListOf<Content>()
 
-    suspend fun ask(message: String, memory: Memory): GenerateContentResponse {
+    suspend fun ask(message: String, memory: Memory): GenerateContentResponse = withRetry {
         val visible = when (memory) {
             Memory.FULL -> history.toList()
             Memory.LAST_3 -> history.takeLast(6) // 3 messages + 3 replies
         }
-        return model.startChat(visible).sendMessage(message)
+        model.startChat(visible).sendMessage(message)
     }
 
     fun remember(message: String, reply: GenerateContentResponse) {

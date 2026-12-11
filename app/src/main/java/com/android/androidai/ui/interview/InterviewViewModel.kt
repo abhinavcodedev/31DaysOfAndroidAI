@@ -7,8 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.android.androidai.Interview
 import com.android.androidai.Memory
 import com.android.androidai.modelFor
+import com.android.androidai.toAiError
 import com.android.androidai.usage
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -180,11 +182,14 @@ class InterviewViewModel : ViewModel() {
                         requestTokens = current.requestTokens + usage.input
                     )
                 }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val aiError = e.toAiError()
                 _uiState.update { current ->
                     current.copy(
                         isWaitingForResponse = false,
-                        error = e.localizedMessage ?: "Failed to start interview. Please try again."
+                        error = aiError.message
                     )
                 }
             }
@@ -276,12 +281,15 @@ class InterviewViewModel : ViewModel() {
                         )
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val aiError = e.toAiError()
                 _uiState.update { current ->
                     current.copy(
                         answerInput = currentInput, // Keep typed answer on error for retry!
                         isWaitingForResponse = false,
-                        error = e.localizedMessage ?: "Network error. Tap Retry."
+                        error = aiError.message
                     )
                 }
             }
