@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +21,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.android.androidai.ui.CanRunAiScreen
+import com.android.androidai.ui.CanRunAiViewModel
 import com.android.androidai.ui.ChatScreen
 import com.android.androidai.ui.ChatViewModel
 import com.android.androidai.ui.crorepati.TriviaShowApp
@@ -32,6 +34,7 @@ import com.android.androidai.ui.theme.AndroidAITheme
 
 class MainActivity : ComponentActivity() {
     private val chatViewModel: ChatViewModel by viewModels()
+    private val canRunAiViewModel: CanRunAiViewModel by viewModels()
     private val samplerViewModel: SamplerViewModel by viewModels()
     private val triviaShowViewModel: TriviaShowViewModel by viewModels()
 
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     MainAppContent(
                         chatViewModel = chatViewModel,
+                        canRunAiViewModel = canRunAiViewModel,
                         samplerViewModel = samplerViewModel,
                         triviaShowViewModel = triviaShowViewModel
                     )
@@ -61,15 +65,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppContent(
     chatViewModel: ChatViewModel,
+    canRunAiViewModel: CanRunAiViewModel,
     samplerViewModel: SamplerViewModel,
     triviaShowViewModel: TriviaShowViewModel
 ) {
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("AI Chat", "Playground", "Interviewer", "Trivia Show")
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(1) } // Default to "Can My Phone Run AI?"
+    val tabs = listOf("AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show")
 
     Scaffold(
         bottomBar = {
-            TabRow(selectedTabIndex = selectedTabIndex) {
+            PrimaryScrollableTabRow(selectedTabIndex = selectedTabIndex) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
                         selected = selectedTabIndex == index,
@@ -87,9 +92,10 @@ fun MainAppContent(
         ) {
             when (selectedTabIndex) {
                 0 -> ChatScreen(viewModel = chatViewModel)
-                1 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
-                2 -> MockInterviewerApp()
-                3 -> TriviaShowApp(viewModel = triviaShowViewModel)
+                1 -> CanRunAiScreen(viewModel = canRunAiViewModel)
+                2 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
+                3 -> MockInterviewerApp()
+                4 -> TriviaShowApp(viewModel = triviaShowViewModel)
             }
         }
     }
