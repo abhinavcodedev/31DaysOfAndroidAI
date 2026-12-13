@@ -34,12 +34,16 @@ import com.android.androidai.ui.summarizer.SummarizerScreen
 import com.android.androidai.ui.summarizer.SummarizerViewModel
 import com.android.androidai.ui.theme.AndroidAITheme
 
+import com.android.androidai.ui.ondevice.OnDeviceChatScreen
+import com.android.androidai.ui.ondevice.OnDeviceChatViewModel
+
 class MainActivity : ComponentActivity() {
     private val chatViewModel: ChatViewModel by viewModels()
     private val canRunAiViewModel: CanRunAiViewModel by viewModels()
     private val samplerViewModel: SamplerViewModel by viewModels()
     private val triviaShowViewModel: TriviaShowViewModel by viewModels()
     private val summarizerViewModel: SummarizerViewModel by viewModels()
+    private val onDeviceChatViewModel: OnDeviceChatViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +62,8 @@ class MainActivity : ComponentActivity() {
                         canRunAiViewModel = canRunAiViewModel,
                         samplerViewModel = samplerViewModel,
                         triviaShowViewModel = triviaShowViewModel,
-                        summarizerViewModel = summarizerViewModel
+                        summarizerViewModel = summarizerViewModel,
+                        onDeviceChatViewModel = onDeviceChatViewModel
                     )
                 }
             }
@@ -72,10 +77,11 @@ fun MainAppContent(
     canRunAiViewModel: CanRunAiViewModel,
     samplerViewModel: SamplerViewModel,
     triviaShowViewModel: TriviaShowViewModel,
-    summarizerViewModel: SummarizerViewModel
+    summarizerViewModel: SummarizerViewModel,
+    onDeviceChatViewModel: OnDeviceChatViewModel
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Summariser", "AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show")
+    val tabs = listOf("Summariser", "AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show", "On-Device Chat")
 
     Scaffold(
         bottomBar = {
@@ -102,6 +108,7 @@ fun MainAppContent(
                 3 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
                 4 -> MockInterviewerApp()
                 5 -> TriviaShowApp(viewModel = triviaShowViewModel)
+                6 -> OnDeviceChatScreen(viewModel = onDeviceChatViewModel)
             }
         }
     }
