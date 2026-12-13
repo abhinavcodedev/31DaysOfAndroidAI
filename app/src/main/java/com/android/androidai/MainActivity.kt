@@ -30,6 +30,8 @@ import com.android.androidai.ui.crorepati.TriviaShowViewModel
 import com.android.androidai.ui.interview.MockInterviewerApp
 import com.android.androidai.ui.sampler.SamplerPlaygroundScreen
 import com.android.androidai.ui.sampler.SamplerViewModel
+import com.android.androidai.ui.summarizer.SummarizerScreen
+import com.android.androidai.ui.summarizer.SummarizerViewModel
 import com.android.androidai.ui.theme.AndroidAITheme
 
 class MainActivity : ComponentActivity() {
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private val canRunAiViewModel: CanRunAiViewModel by viewModels()
     private val samplerViewModel: SamplerViewModel by viewModels()
     private val triviaShowViewModel: TriviaShowViewModel by viewModels()
+    private val summarizerViewModel: SummarizerViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,7 +57,8 @@ class MainActivity : ComponentActivity() {
                         chatViewModel = chatViewModel,
                         canRunAiViewModel = canRunAiViewModel,
                         samplerViewModel = samplerViewModel,
-                        triviaShowViewModel = triviaShowViewModel
+                        triviaShowViewModel = triviaShowViewModel,
+                        summarizerViewModel = summarizerViewModel
                     )
                 }
             }
@@ -67,10 +71,11 @@ fun MainAppContent(
     chatViewModel: ChatViewModel,
     canRunAiViewModel: CanRunAiViewModel,
     samplerViewModel: SamplerViewModel,
-    triviaShowViewModel: TriviaShowViewModel
+    triviaShowViewModel: TriviaShowViewModel,
+    summarizerViewModel: SummarizerViewModel
 ) {
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(1) } // Default to "Can My Phone Run AI?"
-    val tabs = listOf("AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show")
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = listOf("Summariser", "AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show")
 
     Scaffold(
         bottomBar = {
@@ -91,11 +96,12 @@ fun MainAppContent(
                 .padding(innerPadding)
         ) {
             when (selectedTabIndex) {
-                0 -> ChatScreen(viewModel = chatViewModel)
-                1 -> CanRunAiScreen(viewModel = canRunAiViewModel)
-                2 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
-                3 -> MockInterviewerApp()
-                4 -> TriviaShowApp(viewModel = triviaShowViewModel)
+                0 -> SummarizerScreen(viewModel = summarizerViewModel)
+                1 -> ChatScreen(viewModel = chatViewModel)
+                2 -> CanRunAiScreen(viewModel = canRunAiViewModel)
+                3 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
+                4 -> MockInterviewerApp()
+                5 -> TriviaShowApp(viewModel = triviaShowViewModel)
             }
         }
     }
