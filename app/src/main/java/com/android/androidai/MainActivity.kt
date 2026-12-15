@@ -34,6 +34,8 @@ import com.android.androidai.ui.summarizer.SummarizerScreen
 import com.android.androidai.ui.summarizer.SummarizerViewModel
 import com.android.androidai.ui.theme.AndroidAITheme
 
+import com.android.androidai.ui.bench.ModelBenchScreen
+import com.android.androidai.ui.bench.ModelBenchViewModel
 import com.android.androidai.ui.ondevice.OnDeviceChatScreen
 import com.android.androidai.ui.ondevice.OnDeviceChatViewModel
 
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private val triviaShowViewModel: TriviaShowViewModel by viewModels()
     private val summarizerViewModel: SummarizerViewModel by viewModels()
     private val onDeviceChatViewModel: OnDeviceChatViewModel by viewModels()
+    private val modelBenchViewModel: ModelBenchViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +66,8 @@ class MainActivity : ComponentActivity() {
                         samplerViewModel = samplerViewModel,
                         triviaShowViewModel = triviaShowViewModel,
                         summarizerViewModel = summarizerViewModel,
-                        onDeviceChatViewModel = onDeviceChatViewModel
+                        onDeviceChatViewModel = onDeviceChatViewModel,
+                        modelBenchViewModel = modelBenchViewModel
                     )
                 }
             }
@@ -78,10 +82,11 @@ fun MainAppContent(
     samplerViewModel: SamplerViewModel,
     triviaShowViewModel: TriviaShowViewModel,
     summarizerViewModel: SummarizerViewModel,
-    onDeviceChatViewModel: OnDeviceChatViewModel
+    onDeviceChatViewModel: OnDeviceChatViewModel,
+    modelBenchViewModel: ModelBenchViewModel
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Summariser", "AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show", "On-Device Chat")
+    val tabs = listOf("Summariser", "AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show", "On-Device Chat", "Model Bench")
 
     Scaffold(
         bottomBar = {
@@ -109,6 +114,7 @@ fun MainAppContent(
                 4 -> MockInterviewerApp()
                 5 -> TriviaShowApp(viewModel = triviaShowViewModel)
                 6 -> OnDeviceChatScreen(viewModel = onDeviceChatViewModel)
+                7 -> ModelBenchScreen(viewModel = modelBenchViewModel)
             }
         }
     }

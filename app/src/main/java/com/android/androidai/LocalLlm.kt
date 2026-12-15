@@ -21,6 +21,9 @@ data class ReplyStats(
     val tokensPerSecond: Double,
 )
 
+val CHAT = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7)
+val GREEDY = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1)
+
 class LocalLlm(private val context: Context) {
     private var engine: Engine? = null
     private var chat: Conversation? = null
@@ -28,19 +31,16 @@ class LocalLlm(private val context: Context) {
         private set
 
     /** Forgets the history. The model stays. Offloaded to IO thread to prevent ANR. */
-    suspend fun newChat() = withContext(Dispatchers.IO) {
+    suspend fun newChat(sampler: SamplerConfig = CHAT) = withContext(Dispatchers.IO) {
         try {
             chat?.close()
         } catch (_: Exception) {}
         chat = checkNotNull(engine).createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(
-                    "You are a helpful assistant for Android " +
-                        "developers. Answer in at most five sentences."
+                    "Answer briefly and exactly as asked."
                 ),
-                samplerConfig = SamplerConfig(
-                    topK = 40, topP = 0.95, temperature = 0.7
-                ),
+                samplerConfig = sampler,
             )
         )
     }
