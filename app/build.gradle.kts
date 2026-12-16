@@ -64,4 +64,5 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.litertlm.android)
+    implementation(libs.androidx.work.runtime.ktx)
 }

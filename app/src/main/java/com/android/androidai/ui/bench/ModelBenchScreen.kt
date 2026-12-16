@@ -116,7 +116,7 @@ fun ModelBenchContent(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Instruction card if fewer than 2 models found
-            if (uiState.availableFiles.size < 2) {
+            if (uiState.availableFiles.isEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer
@@ -131,7 +131,7 @@ fun ModelBenchContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Need at least 2 models for full comparison",
+                                text = "No model files found",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onErrorContainer
@@ -139,7 +139,7 @@ fun ModelBenchContent(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Push .litertlm model files using ADB:",
+                            text = "Download a model in On-Device Chat or push via ADB:",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -158,6 +158,29 @@ fun ModelBenchContent(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                    }
+                }
+            } else if (uiState.availableFiles.size == 1) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "1 model available. You can benchmark it, or add another model to compare side-by-side.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
                     }
                 }
             }

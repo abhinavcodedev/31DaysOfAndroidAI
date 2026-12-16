@@ -1,18 +1,31 @@
 package com.android.androidai.ui.ondevice
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkManager
 import com.android.androidai.LocalLlm
 import com.android.androidai.LocalModelHelper
+import com.android.androidai.ModelState
 import com.android.androidai.ReplyStats
+import com.android.androidai.WORK
+import com.android.androidai.modelState
 import com.android.androidai.sendMeasured
+import com.android.androidai.startModelDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -21,7 +34,6 @@ sealed interface ModelLoadState {
     data object NotLoaded : ModelLoadState
     data object Loading : ModelLoadState
     data class Loaded(val backend: String, val loadTimeMs: Long) : ModelLoadState
-    data class MissingFile(val path: String, val adbCommand: String) : ModelLoadState
     data class Error(val message: String) : ModelLoadState
 }
 
@@ -42,32 +54,82 @@ data class OnDeviceChatUiState(
 
 class OnDeviceChatViewModel(app: Application) : AndroidViewModel(app) {
     private val llm = LocalLlm(app)
+    private val connectivityManager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+    private val _wifiOnly = MutableStateFlow(false)
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+    val modelState: StateFlow<ModelState> = modelState(app)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ModelState.NotDownloaded
+        )
+
+    private val _isWifiConnected = MutableStateFlow(checkInitialWifiConnection())
+    val isWifiConnected: StateFlow<Boolean> = _isWifiConnected.asStateFlow()
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            updateWifiStatus(network)
+        }
+        override fun onLost(network: Network) {
+            _isWifiConnected.value = checkInitialWifiConnection()
+        }
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            updateWifiStatus(network)
+        }
+    }
+
     private val _uiState = MutableStateFlow(OnDeviceChatUiState())
     val uiState: StateFlow<OnDeviceChatUiState> = _uiState.asStateFlow()
 
     private var streamingJob: Job? = null
 
     init {
-        checkModelFile()
+        registerNetworkCallback()
     }
 
-    fun checkModelFile() {
-        val modelFile = LocalModelHelper.getModelFile(getApplication())
-        if (!modelFile.exists()) {
-            val pkg = getApplication<Application>().packageName
-            val adbCmd = "adb push gemma.litertlm /sdcard/Android/data/$pkg/files/"
-            _uiState.update {
-                it.copy(modelState = ModelLoadState.MissingFile(modelFile.absolutePath, adbCmd))
-            }
+    private fun checkInitialWifiConnection(): Boolean {
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private fun updateWifiStatus(network: Network) {
+        val capabilities = connectivityManager.getNetworkCapabilities(network)
+        val isWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        _isWifiConnected.value = isWifi
+    }
+
+    private fun registerNetworkCallback() {
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        try {
+            connectivityManager.registerNetworkCallback(request, networkCallback)
+        } catch (_: Exception) {}
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        _wifiOnly.value = enabled
+        val currentState = modelState.value
+        if (currentState is ModelState.Downloading || currentState is ModelState.Waiting) {
+            startModelDownload(getApplication(), enabled, replace = true)
         }
+    }
+
+    fun startDownload() {
+        startModelDownload(getApplication(), _wifiOnly.value, replace = true)
+    }
+
+    fun cancelDownload() {
+        WorkManager.getInstance(getApplication()).cancelUniqueWork(WORK)
     }
 
     fun loadModel() {
         val modelFile = LocalModelHelper.getModelFile(getApplication())
-        if (!modelFile.exists()) {
-            checkModelFile()
-            return
-        }
+        if (!modelFile.exists()) return
 
         _uiState.update { it.copy(modelState = ModelLoadState.Loading, errorMessage = null) }
         viewModelScope.launch(Dispatchers.IO) {
@@ -112,7 +174,7 @@ class OnDeviceChatViewModel(app: Application) : AndroidViewModel(app) {
         streamingJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 var accumulatedText = ""
-                val stats = llm.sendMeasured(text) { piece ->
+                val stats = llm.sendMeasured(text) { piece : String ->
                     accumulatedText += piece
                     val currentText = accumulatedText
                     _uiState.update { state ->
@@ -146,7 +208,6 @@ class OnDeviceChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopStreaming() {
-        streamingJob?.cancel()
         streamingJob = null
         _uiState.update { it.copy(isStreaming = false) }
     }
@@ -164,6 +225,9 @@ class OnDeviceChatViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         super.onCleared()
         stopStreaming()
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {}
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 llm.close()

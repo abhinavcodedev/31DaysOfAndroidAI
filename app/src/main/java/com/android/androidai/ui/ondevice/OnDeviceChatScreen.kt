@@ -1,6 +1,10 @@
 package com.android.androidai.ui.ondevice
 
-import android.content.res.Configuration
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
@@ -38,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,13 +51,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.androidai.ModelState
 import com.android.androidai.ReplyStats
 import com.android.androidai.ui.theme.AndroidAITheme
 
@@ -61,26 +67,198 @@ import com.android.androidai.ui.theme.AndroidAITheme
 fun OnDeviceChatScreen(
     viewModel: OnDeviceChatViewModel = viewModel()
 ) {
+    val modelState by viewModel.modelState.collectAsStateWithLifecycle()
+    val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
+    val isWifiConnected by viewModel.isWifiConnected.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    OnDeviceChatContent(
-        uiState = uiState,
-        onLoadModel = { viewModel.loadModel() },
-        onNewChat = { viewModel.newChat() },
-        onInputTextChange = { viewModel.onInputTextChange(it) },
-        onSendMessage = { viewModel.sendMessage() },
-        onStopStreaming = { viewModel.stopStreaming() }
-    )
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.startDownload()
+    }
+
+    when (modelState) {
+        is ModelState.Ready -> {
+            if (uiState.modelState !is ModelLoadState.Loaded && uiState.modelState !is ModelLoadState.Loading) {
+                LaunchedEffect(Unit) {
+                    viewModel.loadModel()
+                }
+            }
+            ReadyChatContent(
+                uiState = uiState,
+                onNewChat = { viewModel.newChat() },
+                onInputTextChange = { viewModel.onInputTextChange(it) },
+                onSendMessage = { viewModel.sendMessage() },
+                onStopStreaming = { viewModel.stopStreaming() },
+                onLoadModel = { viewModel.loadModel() }
+            )
+        }
+        else -> {
+            ModelSetupScreen(
+                modelState = modelState,
+                wifiOnly = wifiOnly,
+                isWifiConnected = isWifiConnected,
+                onWifiOnlyChange = { viewModel.setWifiOnly(it) },
+                onDownloadClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.startDownload()
+                    }
+                },
+                onCancelClick = { viewModel.cancelDownload() },
+                onRetryClick = { viewModel.startDownload() }
+            )
+        }
+    }
+}
+
+@Composable
+fun ModelSetupScreen(
+    modelState: ModelState,
+    wifiOnly: Boolean,
+    isWifiConnected: Boolean,
+    onWifiOnlyChange: (Boolean) -> Unit,
+    onDownloadClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    onRetryClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.Memory,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "Model Setup",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (isWifiConnected) "🟢 Device Wi-Fi: Connected" else "🔴 Device Wi-Fi: Disconnected",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (isWifiConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            when (modelState) {
+                is ModelState.NotDownloaded -> {
+                    Text(
+                        text = "This feature needs a 584 MB AI model. It stays on your phone.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Wi-Fi only", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = wifiOnly, onCheckedChange = onWifiOnlyChange)
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = onDownloadClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Download")
+                    }
+                }
+                is ModelState.Waiting -> {
+                    Text(
+                        text = if (wifiOnly && !isWifiConnected) "Waiting for Wi-Fi…" else "Connecting…",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(24.dp))
+                    OutlinedButton(
+                        onClick = onCancelClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+                is ModelState.Downloading -> {
+                    Text(
+                        text = "${modelState.doneMb} of ${modelState.totalMb} MB",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = {
+                            if (modelState.totalMb > 0) modelState.doneMb.toFloat() / modelState.totalMb else 0f
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    OutlinedButton(
+                        onClick = onCancelClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+                is ModelState.Checking -> {
+                    Text(
+                        text = "Checking the file…",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                is ModelState.Ready -> {
+                    // Handled upstream
+                }
+                is ModelState.Failed -> {
+                    Text(
+                        text = modelState.reason,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = onRetryClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Try again")
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnDeviceChatContent(
+fun ReadyChatContent(
     uiState: OnDeviceChatUiState,
-    onLoadModel: () -> Unit = {},
-    onNewChat: () -> Unit = {},
-    onInputTextChange: (String) -> Unit = {},
-    onSendMessage: () -> Unit = {},
-    onStopStreaming: () -> Unit = {}
+    onLoadModel: () -> Unit,
+    onNewChat: () -> Unit,
+    onInputTextChange: (String) -> Unit,
+    onSendMessage: () -> Unit,
+    onStopStreaming: () -> Unit
 ) {
     val listState = rememberLazyListState()
 
@@ -101,7 +279,7 @@ fun OnDeviceChatContent(
                             fontSize = 20.sp
                         )
                         Text(
-                            text = "31 DAYS OF ANDROID AI",
+                            text = "31 DAYS OF ANDROID AI · DAY 12",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -129,11 +307,54 @@ fun OnDeviceChatContent(
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // Model Status Card
-            ModelStatusCard(
-                modelState = uiState.modelState,
-                onLoadClick = onLoadModel
-            )
+            // Model Loaded Status Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = when (uiState.modelState) {
+                        is ModelLoadState.Loaded -> MaterialTheme.colorScheme.primaryContainer
+                        is ModelLoadState.Error -> MaterialTheme.colorScheme.errorContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    when (val state = uiState.modelState) {
+                        is ModelLoadState.Loaded -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Gemma · ${state.backend} · loaded in ${String.format("%,d", state.loadTimeMs)} ms",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                        is ModelLoadState.Error -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(state.message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                                Button(onClick = onLoadModel) { Text("Retry") }
+                            }
+                        }
+                        else -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Model file ready. Initializing engine...", style = MaterialTheme.typography.bodyMedium)
+                                Button(onClick = onLoadModel) { Text("Initialize") }
+                            }
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -161,143 +382,6 @@ fun OnDeviceChatContent(
                 onSendClick = onSendMessage,
                 onStopClick = onStopStreaming
             )
-        }
-    }
-}
-
-@Composable
-fun ModelStatusCard(
-    modelState: ModelLoadState,
-    onLoadClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = when (modelState) {
-                is ModelLoadState.Loaded -> MaterialTheme.colorScheme.primaryContainer
-                is ModelLoadState.MissingFile, is ModelLoadState.Error -> MaterialTheme.colorScheme.errorContainer
-                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-            }
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            when (modelState) {
-                is ModelLoadState.NotLoaded -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Memory,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Model not loaded",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Button(onClick = onLoadClick) {
-                            Text("Load Model")
-                        }
-                    }
-                }
-                is ModelLoadState.Loading -> {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Memory,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Loading… (up to 10 s)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                is ModelLoadState.Loaded -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Gemma · ${modelState.backend} · loaded in ${String.format("%,d", modelState.loadTimeMs)} ms",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-                is ModelLoadState.MissingFile -> {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Model file missing (`gemma.litertlm`)",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Push the model file over USB using ADB:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp)),
-                            color = MaterialTheme.colorScheme.surface
-                        ) {
-                            Text(
-                                text = modelState.adbCommand,
-                                modifier = Modifier.padding(8.dp),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-                is ModelLoadState.Error -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = modelState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(onClick = onLoadClick) {
-                            Text("Retry")
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -379,53 +463,23 @@ fun InputBar(
             }
         } else {
             IconButton(
-                onClick = onSendClick,
+                onClick = onSendModelClick@{
+                    onSendClick()
+                },
                 enabled = inputText.isNotBlank() && isModelLoaded
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send",
-                    tint = if (inputText.isNotBlank() && isModelLoaded) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                )
+                OnSendButtonIcon(isModelLoaded = isModelLoaded, inputText = inputText)
             }
         }
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-private fun OnDeviceChatScreenLoadedPreview() {
-    AndroidAITheme {
-        OnDeviceChatContent(
-            uiState = OnDeviceChatUiState(
-                modelState = ModelLoadState.Loaded(backend = "GPU", loadTimeMs = 3420),
-                messages = listOf(
-                    ChatMessageItem(isUser = true, text = "Explain LiteRT-LM in 2 sentences."),
-                    ChatMessageItem(
-                        isUser = false,
-                        text = "LiteRT-LM is Google's lightweight on-device LLM inference framework for Android. It enables running open models like Gemma completely offline with GPU acceleration.",
-                        stats = ReplyStats(firstTokenMs = 640, tokensPerSecond = 24.5)
-                    )
-                ),
-                inputText = ""
-            )
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Preview(uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
-@Composable
-private fun OnDeviceChatScreenMissingFilePreview() {
-    AndroidAITheme {
-        OnDeviceChatContent(
-            uiState = OnDeviceChatUiState(
-                modelState = ModelLoadState.MissingFile(
-                    path = "/sdcard/Android/data/com.android.androidai/files/gemma.litertlm",
-                    adbCommand = "adb push gemma.litertlm /sdcard/Android/data/com.android.androidai/files/"
-                )
-            )
-        )
-    }
+private fun OnSendButtonIcon(isModelLoaded: Boolean, inputText: String) {
+    Icon(
+        imageVector = Icons.AutoMirrored.Filled.Send,
+        contentDescription = "Send",
+        tint = if (inputText.isNotBlank() && isModelLoaded) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    )
 }
