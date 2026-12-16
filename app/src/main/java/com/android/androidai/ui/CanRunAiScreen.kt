@@ -88,7 +88,7 @@ fun CanRunAiScreen(
                             fontSize = 20.sp
                         )
                         Text(
-                            text = "31 DAYS OF ANDROID AI · DAY 8",
+                            text = "31 DAYS OF ANDROID AI",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
