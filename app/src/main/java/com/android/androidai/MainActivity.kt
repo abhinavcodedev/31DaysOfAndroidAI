@@ -1,7 +1,7 @@
 package com.android.androidai
 
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,19 +25,20 @@ import com.android.androidai.ui.CanRunAiScreen
 import com.android.androidai.ui.CanRunAiViewModel
 import com.android.androidai.ui.ChatScreen
 import com.android.androidai.ui.ChatViewModel
+import com.android.androidai.ui.bench.ModelBenchScreen
+import com.android.androidai.ui.bench.ModelBenchViewModel
 import com.android.androidai.ui.crorepati.TriviaShowApp
 import com.android.androidai.ui.crorepati.TriviaShowViewModel
+import com.android.androidai.ui.harness.HarnessScreen
+import com.android.androidai.ui.harness.HarnessViewModel
 import com.android.androidai.ui.interview.MockInterviewerApp
+import com.android.androidai.ui.ondevice.OnDeviceChatScreen
+import com.android.androidai.ui.ondevice.OnDeviceChatViewModel
 import com.android.androidai.ui.sampler.SamplerPlaygroundScreen
 import com.android.androidai.ui.sampler.SamplerViewModel
 import com.android.androidai.ui.summarizer.SummarizerScreen
 import com.android.androidai.ui.summarizer.SummarizerViewModel
 import com.android.androidai.ui.theme.AndroidAITheme
-
-import com.android.androidai.ui.bench.ModelBenchScreen
-import com.android.androidai.ui.bench.ModelBenchViewModel
-import com.android.androidai.ui.ondevice.OnDeviceChatScreen
-import com.android.androidai.ui.ondevice.OnDeviceChatViewModel
 
 class MainActivity : ComponentActivity() {
     private val chatViewModel: ChatViewModel by viewModels()
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private val summarizerViewModel: SummarizerViewModel by viewModels()
     private val onDeviceChatViewModel: OnDeviceChatViewModel by viewModels()
     private val modelBenchViewModel: ModelBenchViewModel by viewModels()
+    private val harnessViewModel: HarnessViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +69,8 @@ class MainActivity : ComponentActivity() {
                         triviaShowViewModel = triviaShowViewModel,
                         summarizerViewModel = summarizerViewModel,
                         onDeviceChatViewModel = onDeviceChatViewModel,
-                        modelBenchViewModel = modelBenchViewModel
+                        modelBenchViewModel = modelBenchViewModel,
+                        harnessViewModel = harnessViewModel
                     )
                 }
             }
@@ -83,10 +86,21 @@ fun MainAppContent(
     triviaShowViewModel: TriviaShowViewModel,
     summarizerViewModel: SummarizerViewModel,
     onDeviceChatViewModel: OnDeviceChatViewModel,
-    modelBenchViewModel: ModelBenchViewModel
+    modelBenchViewModel: ModelBenchViewModel,
+    harnessViewModel: HarnessViewModel
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Summariser", "AI Chat", "Can Run AI?", "Playground", "Interviewer", "Trivia Show", "On-Device Chat", "Model Bench")
+    val tabs = listOf(
+        "Summariser",
+        "AI Chat",
+        "Can Run AI?",
+        "Playground",
+        "Interviewer",
+        "Trivia Show",
+        "On-Device Chat",
+        "Model Bench",
+        "Harness"
+    )
 
     Scaffold(
         bottomBar = {
@@ -115,6 +129,7 @@ fun MainAppContent(
                 5 -> TriviaShowApp(viewModel = triviaShowViewModel)
                 6 -> OnDeviceChatScreen(viewModel = onDeviceChatViewModel)
                 7 -> ModelBenchScreen(viewModel = modelBenchViewModel)
+                8 -> HarnessScreen(viewModel = harnessViewModel)
             }
         }
     }
