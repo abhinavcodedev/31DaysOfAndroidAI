@@ -6,8 +6,14 @@ import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.initialize
+import com.android.androidai.data.db.NotesDb
+import com.android.androidai.data.db.openNotesDb
 
 class AndroidAIApplication : Application() {
+    val notesDb: NotesDb by lazy {
+        openNotesDb(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this

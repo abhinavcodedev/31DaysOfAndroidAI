@@ -40,9 +40,12 @@ import com.android.androidai.ui.summarizer.SummarizerScreen
 import com.android.androidai.ui.summarizer.SummarizerViewModel
 import com.android.androidai.ui.router.HybridRouterApp
 import com.android.androidai.ui.router.HybridRouterViewModel
+import com.android.androidai.ui.yaad.YaadApp
+import com.android.androidai.ui.yaad.YaadViewModel
 import com.android.androidai.ui.theme.AndroidAITheme
 
 class MainActivity : ComponentActivity() {
+    private val yaadViewModel: YaadViewModel by viewModels()
     private val hybridRouterViewModel: HybridRouterViewModel by viewModels()
     private val chatViewModel: ChatViewModel by viewModels()
     private val canRunAiViewModel: CanRunAiViewModel by viewModels()
@@ -66,6 +69,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     MainAppContent(
+                        yaadViewModel = yaadViewModel,
                         hybridRouterViewModel = hybridRouterViewModel,
                         chatViewModel = chatViewModel,
                         canRunAiViewModel = canRunAiViewModel,
@@ -84,6 +88,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MainAppContent(
+    yaadViewModel: YaadViewModel,
     hybridRouterViewModel: HybridRouterViewModel,
     chatViewModel: ChatViewModel,
     canRunAiViewModel: CanRunAiViewModel,
@@ -96,6 +101,7 @@ fun MainAppContent(
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
+        "Yaad (Vision)",
         "Hybrid Router",
         "Summariser",
         "AI Chat",
@@ -127,16 +133,17 @@ fun MainAppContent(
                 .padding(innerPadding)
         ) {
             when (selectedTabIndex) {
-                0 -> HybridRouterApp(viewModel = hybridRouterViewModel)
-                1 -> SummarizerScreen(viewModel = summarizerViewModel)
-                2 -> ChatScreen(viewModel = chatViewModel)
-                3 -> CanRunAiScreen(viewModel = canRunAiViewModel)
-                4 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
-                5 -> MockInterviewerApp()
-                6 -> TriviaShowApp(viewModel = triviaShowViewModel)
-                7 -> OnDeviceChatScreen(viewModel = onDeviceChatViewModel)
-                8 -> ModelBenchScreen(viewModel = modelBenchViewModel)
-                9 -> HarnessScreen(viewModel = harnessViewModel)
+                0 -> YaadApp(viewModel = yaadViewModel)
+                1 -> HybridRouterApp(viewModel = hybridRouterViewModel)
+                2 -> SummarizerScreen(viewModel = summarizerViewModel)
+                3 -> ChatScreen(viewModel = chatViewModel)
+                4 -> CanRunAiScreen(viewModel = canRunAiViewModel)
+                5 -> SamplerPlaygroundScreen(viewModel = samplerViewModel)
+                6 -> MockInterviewerApp()
+                7 -> TriviaShowApp(viewModel = triviaShowViewModel)
+                8 -> OnDeviceChatScreen(viewModel = onDeviceChatViewModel)
+                9 -> ModelBenchScreen(viewModel = modelBenchViewModel)
+                10 -> HarnessScreen(viewModel = harnessViewModel)
             }
         }
     }
