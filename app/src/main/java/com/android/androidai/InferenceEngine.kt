@@ -34,11 +34,17 @@ class DeviceEngine(
     override val where: Where = Where.DEVICE
 
     override suspend fun prepare() {
-        llm.load(file)
+        if (llm.backend == "none" && file.exists()) {
+            llm.load(file)
+        }
     }
 
     override fun generate(prompt: String): Flow<String> = flow {
-        llm.newChat(GREEDY)
+        if (llm.backend == "none") {
+            prepare()
+        } else {
+            llm.newChat(GREEDY)
+        }
         llm.send(prompt).collect { emit(it) }
     }
 

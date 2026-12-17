@@ -106,7 +106,7 @@ class SummarizerViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 return
             }
-            is Route.OnDevice -> {
+            is Route.Device -> {
                 startSummarization(isCloudRoute = false, cloudReason = null)
             }
             is Route.Cloud -> {
@@ -184,6 +184,14 @@ class SummarizerViewModel(application: Application) : AndroidViewModel(applicati
                                     it.copy(
                                         summaryText = "",
                                         firstWordMs = null
+                                    )
+                                }
+                            }
+                            is Event.Blocked -> {
+                                _uiState.update {
+                                    it.copy(
+                                        errorMessage = event.why,
+                                        isSummarizing = false
                                     )
                                 }
                             }

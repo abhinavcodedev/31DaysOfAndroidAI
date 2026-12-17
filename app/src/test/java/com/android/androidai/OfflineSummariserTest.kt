@@ -19,7 +19,7 @@ class OfflineSummariserTest {
     fun testPath2_Paste500WordArticle_OnNanoPhone_RoutesToOnDevice() {
         val article500Words = "Word ".repeat(500) // ~2500 chars, ~625 tokens
         val route = chooseRoute(article500Words, nanoReady = true, cloudAllowed = true)
-        assertEquals(Route.OnDevice, route)
+        assertTrue(route is Route.Device)
     }
 
     @Test
