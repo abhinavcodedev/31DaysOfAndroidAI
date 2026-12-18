@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,7 +84,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun YaadApp(
     viewModel: YaadViewModel,
@@ -130,7 +130,9 @@ fun YaadApp(
                     FloatingActionButton(
                         onClick = {
                             photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
                             )
                         },
                         containerColor = MaterialTheme.colorScheme.primary
@@ -157,7 +159,9 @@ fun YaadApp(
                         },
                         onChoose = {
                             photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
                             )
                         },
                         onLoadPreset = { preset ->
@@ -196,7 +200,6 @@ fun YaadApp(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YaadNotesScreen1(
     notes: List<Note>,
@@ -219,7 +222,9 @@ fun YaadNotesScreen1(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -240,7 +245,11 @@ fun YaadNotesScreen1(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = Icons.Default.PhotoCamera,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Take Photo")
                         }
@@ -250,7 +259,11 @@ fun YaadNotesScreen1(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Choose Photo")
                         }
@@ -271,7 +284,9 @@ fun YaadNotesScreen1(
                                 onClick = { onLoadPreset(preset) },
                                 shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                                border = BorderStroke(1.dp,
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -402,7 +417,10 @@ fun YaadNoteItemCard(note: Note) {
                     ) {
                         Text(
                             text = note.kind.uppercase(),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(
+                                horizontal = 8.dp,
+                                vertical = 2.dp
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -443,7 +461,6 @@ fun YaadNoteItemCard(note: Note) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun YaadReviewScreen2(
     state: YaadUiState.Review,
@@ -482,7 +499,10 @@ fun YaadReviewScreen2(
                 .height(220.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.Black.copy(alpha = 0.05f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .border(1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
                 .clickable { showZoomDialog = true },
             contentAlignment = Alignment.Center
         ) {
@@ -494,7 +514,10 @@ fun YaadReviewScreen2(
                     contentScale = ContentScale.Fit
                 )
             } else {
-                Text("📷 Tap to view photo", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "📷 Tap to view photo",
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
             Surface(
                 color = Color.Black.copy(alpha = 0.6f),
@@ -505,7 +528,9 @@ fun YaadReviewScreen2(
             ) {
                 Text(
                     text = "🔍 Tap to zoom",
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        horizontal = 8.dp,
+                        vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White
                 )
@@ -516,7 +541,7 @@ fun YaadReviewScreen2(
         if (unsureList.isNotEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B)),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -541,7 +566,10 @@ fun YaadReviewScreen2(
                             ) {
                                 Text(
                                     text = word,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(
+                                        horizontal = 8.dp,
+                                        vertical = 2.dp
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF78350F)
@@ -596,8 +624,13 @@ fun YaadReviewScreen2(
                 shape = RoundedCornerShape(12.dp)
             )
 
-            IconButton(onClick = { showDatePicker = true }) {
-                Icon(imageVector = Icons.Default.CalendarToday, contentDescription = "Pick Date")
+            IconButton(
+                onClick = { showDatePicker = true }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarToday,
+                    contentDescription = "Pick Date"
+                )
             }
         }
 
@@ -681,7 +714,11 @@ fun YaadReviewScreen2(
                             .align(Alignment.TopEnd)
                             .padding(16.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White
+                        )
                     }
                 }
             }
@@ -752,8 +789,12 @@ fun YaadUnreadableScreen(onRetake: () -> Unit) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.error)
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+            ),
+            border = BorderStroke(1.5.dp,
+                MaterialTheme.colorScheme.error
+            )
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -777,7 +818,9 @@ fun YaadUnreadableScreen(onRetake: () -> Unit) {
 
                 Button(
                     onClick = onRetake,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Retake Photo")
