@@ -6,18 +6,19 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import kotlin.random.Random
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 
 enum class YaadPreset(
     val label: String,
-    val icon: String,
-    val description: String
+    val icon: String
 ) {
-    ELECTRIC_BILL("Electric Bill", "🧾", "Bill with clear date, amount & account info"),
-    WEDDING_INVITE("Wedding Invite", "💒", "Event invitation with date & venue"),
-    WHITEBOARD("Whiteboard Notes", "🧠", "Meeting action items & sprint notes"),
-    BLURRY_PHOTO("Blurry Photo", "🌫️", "Extremely blurry image (tests 'I can't read this')"),
-    THUMB_OVER_BILL("Bill with Covered Total", "👍", "Bill with total covered by thumb (tests null amount)"),
-    DOG_PHOTO("Dog Photo", "🐶", "Non-text photo of a pet (tests kind: other & no to-dos)")
+    ELECTRIC_BILL("Electric Bill", "🧾"),
+    WEDDING_INVITE("Wedding Invite", "💒"),
+    WHITEBOARD("Whiteboard Notes", "🧠"),
+    BLURRY_PHOTO("Blurry Photo", "🌫️"),
+    THUMB_OVER_BILL("Bill with Covered Total", "👍"),
+    DOG_PHOTO("Dog Photo", "🐶")
 }
 
 object YaadPresetGenerator {
@@ -25,7 +26,7 @@ object YaadPresetGenerator {
     fun generatePresetBitmap(preset: YaadPreset): Bitmap {
         val width = 800
         val height = 600
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
         val paint = Paint().apply { isAntiAlias = true }
 

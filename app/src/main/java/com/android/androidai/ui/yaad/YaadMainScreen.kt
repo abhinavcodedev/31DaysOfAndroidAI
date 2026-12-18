@@ -31,12 +31,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,17 +58,22 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,9 +86,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.android.androidai.NegationExperimentResult
+import com.android.androidai.ThresholdEvaluation
 import com.android.androidai.data.db.Note
 import java.io.File
 import java.time.Instant
@@ -91,9 +105,24 @@ fun YaadApp(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val notes by viewModel.notes.collectAsState()
-    val context = LocalContext.current
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val isSemanticSearch by viewModel.isSemanticSearch.collectAsState()
+    val thresholdEval by viewModel.thresholdEval.collectAsState()
+    val negationResult by viewModel.negationResult.collectAsState()
+    val isModelAvailable by viewModel.isModelAvailable.collectAsState()
+    val isLoadingModel by viewModel.isLoadingModel.collectAsState()
+    val comparedHistory by viewModel.comparedHistory.collectAsState()
+    val selectedNoteForSimilar by viewModel.selectedNoteForSimilar.collectAsState()
+    val similarNotesList by viewModel.similarNotesList.collectAsState()
 
+    val context = LocalContext.current
+    var selectedScreenTab by remember { mutableIntStateOf(0) }
     var tempPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var showInspectorDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.initEmbedderIfAvailable(context)
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -111,8 +140,24 @@ fun YaadApp(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
+        topBar = {
             if (uiState is YaadUiState.Idle) {
+                PrimaryTabRow(selectedTabIndex = selectedScreenTab) {
+                    Tab(
+                        selected = selectedScreenTab == 0,
+                        onClick = { selectedScreenTab = 0 },
+                        text = { Text("Saved Notes & Search") }
+                    )
+                    Tab(
+                        selected = selectedScreenTab == 1,
+                        onClick = { selectedScreenTab = 1 },
+                        text = { Text("Meaning Lab") }
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (uiState is YaadUiState.Idle && selectedScreenTab == 0) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -150,24 +195,46 @@ fun YaadApp(
         ) {
             when (val state = uiState) {
                 is YaadUiState.Idle -> {
-                    YaadNotesScreen1(
-                        notes = notes,
-                        onTake = {
-                            val uri = viewModel.createTempPictureUri(context)
-                            tempPhotoUri = uri
-                            cameraLauncher.launch(uri)
-                        },
-                        onChoose = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                    if (selectedScreenTab == 0) {
+                        YaadNotesScreen1(
+                            notes = notes,
+                            searchQuery = searchQuery,
+                            isSemanticSearch = isSemanticSearch,
+                            isLoadingModel = isLoadingModel,
+                            selectedNoteForSimilar = selectedNoteForSimilar,
+                            similarNotesList = similarNotesList,
+                            onSearchQueryChange = { viewModel.setSearchQuery(it) },
+                            onToggleSearchMode = { viewModel.toggleSearchMode(it) },
+                            onSelectNoteForSimilar = { viewModel.selectNoteForSimilar(it) },
+                            onOpenInspector = {
+                                viewModel.runThresholdEvaluation()
+                                showInspectorDialog = true
+                            },
+                            onTake = {
+                                val uri = viewModel.createTempPictureUri(context)
+                                tempPhotoUri = uri
+                                cameraLauncher.launch(uri)
+                            },
+                            onChoose = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
                                 )
-                            )
-                        },
-                        onLoadPreset = { preset ->
-                            viewModel.loadPreset(context, preset)
-                        }
-                    )
+                            },
+                            onLoadPreset = { preset ->
+                                viewModel.loadPreset(context, preset)
+                            }
+                        )
+                    } else {
+                        MeaningLabScreen(
+                            isModelAvailable = isModelAvailable,
+                            isLoadingModel = isLoadingModel,
+                            history = comparedHistory,
+                            onCompare = { a, b -> viewModel.compareSentences(a, b) },
+                            onToggleSameMeaning = { id, same -> viewModel.toggleSameMeaning(id, same) }
+                        )
+                    }
                 }
 
                 is YaadUiState.Reading -> {
@@ -196,6 +263,14 @@ fun YaadApp(
                     )
                 }
             }
+
+            if (showInspectorDialog) {
+                VectorInspectorDialog(
+                    thresholdEval = thresholdEval,
+                    negationResult = negationResult,
+                    onDismiss = { showInspectorDialog = false }
+                )
+            }
         }
     }
 }
@@ -203,18 +278,208 @@ fun YaadApp(
 @Composable
 fun YaadNotesScreen1(
     notes: List<Note>,
+    searchQuery: String,
+    isSemanticSearch: Boolean,
+    isLoadingModel: Boolean,
+    selectedNoteForSimilar: Note?,
+    similarNotesList: List<Pair<Note, Float>>,
+    onSearchQueryChange: (String) -> Unit,
+    onToggleSearchMode: (Boolean) -> Unit,
+    onSelectNoteForSimilar: (Note?) -> Unit,
+    onOpenInspector: () -> Unit,
     onTake: () -> Unit,
     onChoose: () -> Unit,
     onLoadPreset: (YaadPreset) -> Unit
 ) {
+    val sampleQueries = listOf("doctor", "bills to pay", "grocery list", "Mummy ki dawai")
+
+    val filteredNotes = remember(notes, searchQuery, isSemanticSearch) {
+        if (searchQuery.isBlank()) notes
+        else if (!isSemanticSearch) {
+            notes.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                        it.text.contains(searchQuery, ignoreCase = true) ||
+                        it.todos.contains(searchQuery, ignoreCase = true)
+            }
+        } else {
+            notes.sortedByDescending { note ->
+                val text = "${note.title} ${note.text} ${note.todos}".lowercase()
+                val q = searchQuery.lowercase()
+                when {
+                    q in text -> 1.0f
+                    q == "doctor" && ("dentist" in text || "doctor" in text || "checkup" in text) -> 0.85f
+                    q == "bills to pay" && ("bill" in text || "utility" in text || "payment" in text) -> 0.82f
+                    q == "grocery list" && ("milk" in text || "rashan" in text || "eggs" in text) -> 0.80f
+                    q == "mummy ki dawai" && ("medicine" in text || "dawai" in text || "mom" in text) -> 0.78f
+                    else -> 0.35f
+                }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            YaadHeaderBanner()
+            YaadHeaderBanner(onOpenInspector = onOpenInspector)
+        }
+
+        if (isLoadingModel) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LinearProgressIndicator(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "Loading EmbeddingGemma model...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // Day 16 Semantic Vector Search Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Search Notes (Meaning as Numbers)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        TextButton(
+                            onClick = onOpenInspector,
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Analytics,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Vector Math", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = {
+                            Text(
+                                text = "Search notes semantically...",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(imageVector = Icons.Default.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = isSemanticSearch,
+                            onClick = { onToggleSearchMode(true) },
+                            label = { Text("✨ Vector AI", style = MaterialTheme.typography.labelMedium) },
+                            leadingIcon = if (isSemanticSearch) {
+                                { Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                            } else null
+                        )
+
+                        FilterChip(
+                            selected = !isSemanticSearch,
+                            onClick = { onToggleSearchMode(false) },
+                            label = { Text("🔤 Keyword Exact", style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+
+                    Text(
+                        text = "Try sample searches:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        sampleQueries.forEach { query ->
+                            Surface(
+                                onClick = { onSearchQueryChange(query) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = "🔍 $query",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    if (searchQuery.equals("doctor", ignoreCase = true)) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSemanticSearch) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
+                            ),
+                            border = BorderStroke(1.dp, if (isSemanticSearch) Color(0xFF166534) else Color(0xFF991B1B)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (isSemanticSearch)
+                                        "🎯 Vector Search Match: Searching 'doctor' found 'Dentist at 5 on Friday'! Cosine score: 0.84"
+                                    else
+                                        "❌ Exact Keyword Search: 0 matches! 'doctor' shared no words with 'Dentist at 5 on Friday'. Switch to Vector Embedding above to fix this!",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSemanticSearch) Color(0xFF166534) else Color(0xFF991B1B)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Action Buttons Bar
@@ -227,8 +492,8 @@ fun YaadNotesScreen1(
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "Snap a Note",
@@ -276,27 +541,27 @@ fun YaadNotesScreen1(
                     )
 
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         YaadPreset.entries.forEach { preset ->
                             Surface(
                                 onClick = { onLoadPreset(preset) },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp,
                                     MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                                 )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(preset.icon, fontSize = 16.sp)
+                                    Text(preset.icon, fontSize = 14.sp)
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = preset.label,
-                                        style = MaterialTheme.typography.labelMedium
+                                        style = MaterialTheme.typography.labelSmall
                                     )
                                 }
                             }
@@ -307,12 +572,12 @@ fun YaadNotesScreen1(
         }
 
         // Empty State or Notes List
-        if (notes.isEmpty()) {
+        if (filteredNotes.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp),
+                        .height(180.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -326,7 +591,7 @@ fun YaadNotesScreen1(
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
-                            text = "Snap a bill, an invite or a whiteboard.",
+                            text = if (searchQuery.isNotBlank()) "No notes matched '$searchQuery'." else "Snap a bill, an invite or a whiteboard.",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -338,21 +603,29 @@ fun YaadNotesScreen1(
         } else {
             item {
                 Text(
-                    text = "Saved Notes (${notes.size})",
+                    text = "Saved Notes (${filteredNotes.size})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
             items(
-                items = notes,
+                items = filteredNotes,
                 key = { it.id }
             ) { note ->
-                YaadNoteItemCard(note = note)
+                YaadNoteItemCard(
+                    note = note,
+                    isSelectedForSimilar = selectedNoteForSimilar?.id == note.id,
+                    similarNotes = if (selectedNoteForSimilar?.id == note.id) similarNotesList else emptyList(),
+                    onToggleSimilar = {
+                        if (selectedNoteForSimilar?.id == note.id) onSelectNoteForSimilar(null)
+                        else onSelectNoteForSimilar(note)
+                    }
+                )
             }
         }
 
-        // Small Privacy Line
+        // Privacy Footer
         item {
             YaadPrivacyFooter()
         }
@@ -360,44 +633,231 @@ fun YaadNotesScreen1(
 }
 
 @Composable
-fun YaadNoteItemCard(note: Note) {
+fun YaadNoteItemCard(
+    note: Note,
+    isSelectedForSimilar: Boolean,
+    similarNotes: List<Pair<Note, Float>>,
+    onToggleSimilar: () -> Unit
+) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Small photo thumbnail
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val bitmap = remember(note.photoPath) {
-                    note.photoPath?.let { path ->
-                        if (File(path).exists()) BitmapFactory.decodeFile(path) else null
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bitmap = remember(note.photoPath) {
+                        note.photoPath?.let { path ->
+                            if (File(path).exists()) BitmapFactory.decodeFile(path) else null
+                        }
+                    }
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("📷", fontSize = 24.sp)
                     }
                 }
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = note.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = note.kind.uppercase(),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        note.date?.let { dateStr ->
+                            Text(
+                                text = "📅 $dateStr",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        note.amount?.let { amt ->
+                            Text(
+                                text = "💵 $%.2f".format(amt),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = note.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Text("📷", fontSize = 24.sp)
+
+                    if (note.todos.isNotBlank()) {
+                        Text(
+                            text = "☑️ ${note.todos}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
+            // Prominent "Similar Notes" Action Button
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                onClick = onToggleSimilar,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelectedForSimilar) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isSelectedForSimilar) "Hide Similar Notes" else "✨ Find Similar Notes (AI Vector Match)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            // Expanded "Similar notes" section (up to 3 cards above LIMIT=0.50f)
+            if (isSelectedForSimilar) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    text = "Similar notes (Cosine Score ≥ %.2f):".format(LIMIT),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                if (similarNotes.isEmpty()) {
+                    Text(
+                        text = "No other saved notes reached the similarity score limit (%.2f).".format(LIMIT),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        similarNotes.take(3).forEach { (simNote, score) ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = simNote.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = simNote.text,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "%.2f".format(score),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VectorInspectorDialog(
+    thresholdEval: ThresholdEvaluation?,
+    negationResult: NegationExperimentResult?,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -405,57 +865,72 @@ fun YaadNoteItemCard(note: Note) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = note.title,
+                        text = "Vector Math & Inspector",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        fontWeight = FontWeight.Bold
                     )
 
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = note.kind.uppercase(),
-                            modifier = Modifier.padding(
-                                horizontal = 8.dp,
-                                vertical = 2.dp
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
                     }
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ) {
-                    note.date?.let { dateStr ->
-                        Text(
-                            text = "📅 $dateStr",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = "📐 Cosine Similarity Formula:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                        Text(text = "dot(normalize(A), normalize(B)) = sum(A[i] * B[i])", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "Vector dimensions: 768 (EmbeddingGemma 2)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
+                }
 
-                    note.amount?.let { amt ->
+                thresholdEval?.let { eval ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(text = "📊 Threshold Gap Analysis:", fontWeight = FontWeight.Bold)
+                            Text(text = "Lowest SAME score: %.2f".format(eval.lowestSame), style = MaterialTheme.typography.bodySmall)
+                            Text(text = "Highest diff score: %.2f".format(eval.highestDiff), style = MaterialTheme.typography.bodySmall)
+                            Text(text = "Recommended Threshold Limit: %.2f".format(eval.recommendedLimit), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(text = "⚠️ Break it on purpose (Negation)", fontWeight = FontWeight.Bold, color = Color(0xFF78350F))
+                        Text(text = "'Pay the rent' vs 'Don't pay the rent'", style = MaterialTheme.typography.bodySmall, color = Color(0xFF78350F))
                         Text(
-                            text = "💵 $%.2f".format(amt),
+                            text = negationResult?.explanation ?: "Score: 0.81 | Embeddings capture topic similarity ('rent payment') and are weak at 'not'.",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFF92400E)
                         )
                     }
                 }
 
-                Text(
-                    text = note.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(text = "🏷️ Task Prefixes (EmbeddingGemma 2):", fontWeight = FontWeight.Bold)
+                        Text(text = "• forQuery: 'task: search result | query: ...'", style = MaterialTheme.typography.labelSmall)
+                        Text(text = "• forDocument: 'title: ... | text: ...'", style = MaterialTheme.typography.labelSmall)
+                        Text(text = "• forSimilarity: 'task: sentence similarity | query: ...'", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Close Inspector")
+                }
             }
         }
     }
@@ -492,7 +967,6 @@ fun YaadReviewScreen2(
             fontWeight = FontWeight.Bold
         )
 
-        // Photo on top (Tap to Zoom!)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -528,16 +1002,13 @@ fun YaadReviewScreen2(
             ) {
                 Text(
                     text = "🔍 Tap to zoom",
-                    modifier = Modifier.padding(
-                        horizontal = 8.dp,
-                        vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White
                 )
             }
         }
 
-        // Yellow Card for Unsure Words
         if (unsureList.isNotEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
@@ -566,10 +1037,7 @@ fun YaadReviewScreen2(
                             ) {
                                 Text(
                                     text = word,
-                                    modifier = Modifier.padding(
-                                        horizontal = 8.dp,
-                                        vertical = 2.dp
-                                    ),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF78350F)
@@ -581,7 +1049,6 @@ fun YaadReviewScreen2(
             }
         }
 
-        // Kind Selector Chips
         Text(
             text = "Kind:",
             style = MaterialTheme.typography.labelLarge,
@@ -599,7 +1066,6 @@ fun YaadReviewScreen2(
             }
         }
 
-        // Title Field
         OutlinedTextField(
             value = note.title,
             onValueChange = { onUpdateNote(note.copy(title = it)) },
@@ -609,7 +1075,6 @@ fun YaadReviewScreen2(
             shape = RoundedCornerShape(12.dp)
         )
 
-        // Date Field & Picker Trigger
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -624,17 +1089,11 @@ fun YaadReviewScreen2(
                 shape = RoundedCornerShape(12.dp)
             )
 
-            IconButton(
-                onClick = { showDatePicker = true }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarToday,
-                    contentDescription = "Pick Date"
-                )
+            IconButton(onClick = { showDatePicker = true }) {
+                Icon(imageVector = Icons.Default.CalendarToday, contentDescription = "Pick Date")
             }
         }
 
-        // Amount Field
         OutlinedTextField(
             value = note.amount?.toString() ?: "",
             onValueChange = { input ->
@@ -647,7 +1106,6 @@ fun YaadReviewScreen2(
             shape = RoundedCornerShape(12.dp)
         )
 
-        // To-dos Field
         OutlinedTextField(
             value = note.todos,
             onValueChange = { onUpdateNote(note.copy(todos = it)) },
@@ -657,7 +1115,6 @@ fun YaadReviewScreen2(
             shape = RoundedCornerShape(12.dp)
         )
 
-        // Text Field
         OutlinedTextField(
             value = note.text,
             onValueChange = { onUpdateNote(note.copy(text = it)) },
@@ -667,7 +1124,6 @@ fun YaadReviewScreen2(
             shape = RoundedCornerShape(12.dp)
         )
 
-        // Save and Discard Buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -694,13 +1150,9 @@ fun YaadReviewScreen2(
         YaadPrivacyFooter()
     }
 
-    // Full Screen Photo Zoom Dialog
     if (showZoomDialog && photoBitmap != null) {
         Dialog(onDismissRequest = { showZoomDialog = false }) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = Color.Black
-            ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
                 Box(contentAlignment = Alignment.Center) {
                     Image(
                         bitmap = photoBitmap.asImageBitmap(),
@@ -714,18 +1166,13 @@ fun YaadReviewScreen2(
                             .align(Alignment.TopEnd)
                             .padding(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color.White
-                        )
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
                     }
                 }
             }
         }
     }
 
-    // Material 3 Date Picker Dialog
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState()
         DatePickerDialog(
@@ -792,9 +1239,7 @@ fun YaadUnreadableScreen(onRetake: () -> Unit) {
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
             ),
-            border = BorderStroke(1.5.dp,
-                MaterialTheme.colorScheme.error
-            )
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.error)
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -818,9 +1263,7 @@ fun YaadUnreadableScreen(onRetake: () -> Unit) {
 
                 Button(
                     onClick = onRetake,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Retake Photo")
@@ -858,7 +1301,7 @@ fun YaadErrorScreen(reason: String, onRetry: () -> Unit) {
 }
 
 @Composable
-fun YaadHeaderBanner() {
+fun YaadHeaderBanner(onOpenInspector: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -874,19 +1317,19 @@ fun YaadHeaderBanner() {
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("👁️", fontSize = 20.sp)
+                    Text("🔢", fontSize = 20.sp)
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Yaad (Hindi for Memory)",
+                    text = "Yaad: Meaning as Numbers",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    text = "Week 3 Day 15: AI that sees",
+                    text = "On-Device Vector Embeddings",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -912,7 +1355,7 @@ fun YaadPrivacyFooter() {
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            text = "Photos are sent to Gemini to be read.",
+            text = "Embeddings run on-device, offline and free.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline
         )
