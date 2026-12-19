@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.android.androidai.NegationExperimentResult
+import com.android.androidai.SearchComparisonResult
 import com.android.androidai.ThresholdEvaluation
 import com.android.androidai.data.db.Note
 import java.io.File
@@ -101,6 +102,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun YaadApp(
     viewModel: YaadViewModel,
+    searchViewModel: YaadSearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -109,6 +111,7 @@ fun YaadApp(
     val isSemanticSearch by viewModel.isSemanticSearch.collectAsState()
     val thresholdEval by viewModel.thresholdEval.collectAsState()
     val negationResult by viewModel.negationResult.collectAsState()
+    val recallBenchmarkResult by viewModel.recallBenchmarkResult.collectAsState()
     val isModelAvailable by viewModel.isModelAvailable.collectAsState()
     val isLoadingModel by viewModel.isLoadingModel.collectAsState()
     val comparedHistory by viewModel.comparedHistory.collectAsState()
@@ -146,11 +149,16 @@ fun YaadApp(
                     Tab(
                         selected = selectedScreenTab == 0,
                         onClick = { selectedScreenTab = 0 },
-                        text = { Text("Saved Notes & Search") }
+                        text = { Text("Saved Notes") }
                     )
                     Tab(
                         selected = selectedScreenTab == 1,
                         onClick = { selectedScreenTab = 1 },
+                        text = { Text("AI Search") }
+                    )
+                    Tab(
+                        selected = selectedScreenTab == 2,
+                        onClick = { selectedScreenTab = 2 },
                         text = { Text("Meaning Lab") }
                     )
                 }
@@ -195,8 +203,8 @@ fun YaadApp(
         ) {
             when (val state = uiState) {
                 is YaadUiState.Idle -> {
-                    if (selectedScreenTab == 0) {
-                        YaadNotesScreen1(
+                    when (selectedScreenTab) {
+                        0 -> YaadNotesScreen1(
                             notes = notes,
                             searchQuery = searchQuery,
                             isSemanticSearch = isSemanticSearch,
@@ -226,8 +234,12 @@ fun YaadApp(
                                 viewModel.loadPreset(context, preset)
                             }
                         )
-                    } else {
-                        MeaningLabScreen(
+
+                        1 -> YaadSearchScreen(
+                            viewModel = searchViewModel
+                        )
+
+                        else -> MeaningLabScreen(
                             isModelAvailable = isModelAvailable,
                             isLoadingModel = isLoadingModel,
                             history = comparedHistory,
@@ -268,6 +280,7 @@ fun YaadApp(
                 VectorInspectorDialog(
                     thresholdEval = thresholdEval,
                     negationResult = negationResult,
+                    recallBenchmarkResult = recallBenchmarkResult,
                     onDismiss = { showInspectorDialog = false }
                 )
             }
@@ -842,6 +855,7 @@ fun YaadNoteItemCard(
 fun VectorInspectorDialog(
     thresholdEval: ThresholdEvaluation?,
     negationResult: NegationExperimentResult?,
+    recallBenchmarkResult: SearchComparisonResult?,
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -872,6 +886,62 @@ fun VectorInspectorDialog(
 
                     IconButton(onClick = onDismiss) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                    }
+                }
+
+                recallBenchmarkResult?.let { bench ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "🎯 Recall@5 Search Quality (${bench.probesCount} Probes)",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(text = "🔤 Words Search:", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = "%.0f%%".format(bench.wordsRecall * 100),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(text = "✨ Meaning Search:", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = "%.0f%%".format(bench.meaningRecall * 100),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "⚡ Hybrid Search (RRF):",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "%.0f%%".format(bench.hybridRecall * 100),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
+                        }
                     }
                 }
 

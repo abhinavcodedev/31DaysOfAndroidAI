@@ -16,8 +16,13 @@ import com.android.androidai.data.ai.PhotoResult
 import com.android.androidai.data.ai.readPhoto
 import com.android.androidai.data.db.Note
 import com.android.androidai.data.util.savePhoto
+import com.android.androidai.SearchComparisonResult
+import com.android.androidai.Yaad
+import com.android.androidai.compareSearches
+import com.android.androidai.defaultBenchmarkProbes
 import com.android.androidai.dot
 import com.android.androidai.evaluateNegationExperiment
+import com.android.androidai.indexSoon
 import com.android.androidai.scorePairs
 import com.android.androidai.searchNotes
 import com.android.androidai.similarNotes
@@ -77,6 +82,9 @@ class YaadViewModel : ViewModel() {
 
     private val _negationResult = MutableStateFlow<NegationExperimentResult?>(null)
     val negationResult: StateFlow<NegationExperimentResult?> = _negationResult.asStateFlow()
+
+    private val _recallBenchmarkResult = MutableStateFlow<SearchComparisonResult?>(null)
+    val recallBenchmarkResult: StateFlow<SearchComparisonResult?> = _recallBenchmarkResult.asStateFlow()
 
     // Meaning Lab State
     private val _isModelAvailable = MutableStateFlow(false)
@@ -221,6 +229,8 @@ class YaadViewModel : ViewModel() {
             try {
                 _thresholdEval.value = scorePairs(activeEmbedder)
                 _negationResult.value = evaluateNegationExperiment(activeEmbedder)
+                Yaad.index.catchUp()
+                _recallBenchmarkResult.value = compareSearches(defaultBenchmarkProbes, Yaad.index)
             } catch (e: Throwable) {
                 val fallback = FallbackEmbedder()
                 _thresholdEval.value = scorePairs(fallback)
@@ -278,6 +288,7 @@ class YaadViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 noteDao.insert(note)
+                indexSoon(AndroidAIApplication.instance)
                 _uiState.update { YaadUiState.Idle }
             } catch (e: Exception) {
                 _uiState.update { YaadUiState.Error("Database save failed: ${e.localizedMessage}") }
